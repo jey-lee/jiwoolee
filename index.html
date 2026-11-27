@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>jiwoo lee</title>
+  <meta name="description" content="jiwoo lee">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='36' fill='%2309090b'/></svg>">
+  <style>
+    /* Register spotlight mask custom properties for smooth interpolation */
+    @property --inner-size {
+      syntax: "<length-percentage>";
+      inherits: true;
+      initial-value: 0px;
+    }
+    @property --outer-size {
+      syntax: "<length-percentage>";
+      inherits: true;
+      initial-value: 0px;
+    }
+
+    :root {
+      --bg: #ffffff;
+      --fg: #09090b;
+      --fg-muted: #a1a1aa;
+      --grid-color: rgba(0, 0, 0, 0.14);
+      --glow-color: rgba(0, 0, 0, 0.025);
+      --mouse-x: 50%;
+      --mouse-y: 50%;
+      --smooth-x: 50%;
+      --smooth-y: 50%;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Expand spotlight sizes when hovering or active inside the container */
+    .container:hover,
+    .container.is-active {
+      --inner-size: 90px;
+      --outer-size: 380px;
+    }
+
+    /* Subtle falling matrix glyph canvas */
+    #matrix-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Base subtle ambient vignette */
+    .ambient-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.03) 100%);
+      z-index: 2;
+    }
+
+    /* Interactive reveal layer: architectural monochrome micro-dot matrix + soft glow */
+    .reveal-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+      background-image:
+        radial-gradient(circle at var(--smooth-x) var(--smooth-y), var(--glow-color) 0%, transparent 55%),
+        radial-gradient(var(--grid-color) 1px, transparent 1px);
+      background-size: 100% 100%, 24px 24px;
+      background-position: 0 0, center center;
+      transition: --inner-size 0.45s cubic-bezier(0.16, 1, 0.3, 1), --outer-size 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+      -webkit-mask-image: radial-gradient(
+        circle at var(--mouse-x) var(--mouse-y),
+        black var(--inner-size, 0%),
+        transparent var(--outer-size, 0%)
+      );
+      mask-image: radial-gradient(
+        circle at var(--mouse-x) var(--mouse-y),
+        black var(--inner-size, 0%),
+        transparent var(--outer-size, 0%)
+      );
+      -webkit-mask-repeat: no-repeat;
+      mask-repeat: no-repeat;
+    }
+
+    /* Subtle trailing monochrome halo */
+    .cursor-halo {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid rgba(0, 0, 0, 0.14);
+      pointer-events: none;
+      z-index: 20;
+      opacity: 0;
+      transform: translate3d(-100px, -100px, 0) translate(-50%, -50%) scale(0.85);
+      transition:
+        opacity 0.35s ease,
+        width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+        height 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 0.35s ease,
+        background-color 0.35s ease;
+      will-change: transform;
+    }
+
+    .container.is-active .cursor-halo {
+      opacity: 1;
+      transform: translate3d(var(--halo-x, -100px), var(--halo-y, -100px), 0) translate(-50%, -50%) scale(1);
+    }
+
+    .container.is-hovering-title .cursor-halo {
+      width: 52px;
+      height: 52px;
+      border-color: rgba(0, 0, 0, 0.28);
+      background-color: rgba(0, 0, 0, 0.025);
+    }
+
+    @media (hover: none), (pointer: coarse) {
+      .cursor-halo {
+        display: none !important;
+      }
+    }
+
+    /* Centerpiece stage */
+    main {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+
+    .domain-trigger {
+      position: relative;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem 2.25rem;
+      border-radius: 9999px;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.92) 30%, rgba(255, 255, 255, 0) 100%);
+      border: 1px solid transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.35s ease, background-color 0.35s ease;
+    }
+
+    .domain-trigger:focus-visible {
+      border-color: rgba(0, 0, 0, 0.3);
+      background-color: rgba(0, 0, 0, 0.025);
+    }
+
+    h1 {
+      font-size: clamp(1.85rem, 4.5vw, 3.5rem);
+      font-weight: 350;
+      letter-spacing: -0.035em;
+      line-height: 1;
+      display: inline-flex;
+      align-items: baseline;
+      will-change: transform;
+    }
+
+    .char {
+      display: inline-block;
+      white-space: pre;
+      color: var(--fg);
+      transition: color 0.2s ease;
+      will-change: transform, opacity;
+    }
+
+    /* Subtle hairline underline that reacts to cursor X position */
+    .specular-line {
+      margin-top: 0.85rem;
+      width: 100%;
+      height: 1px;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(0, 0, 0, 0.32) var(--line-focus, 50%),
+        transparent 100%
+      );
+      opacity: 0.35;
+      transition: opacity 0.4s ease;
+    }
+
+    .domain-trigger:hover .specular-line {
+      opacity: 0.85;
+    }
+
+    /* Minimal status feedback toast */
+    .status-toast {
+      position: absolute;
+      bottom: -1.5rem;
+      font-size: 0.6875rem;
+      font-weight: 400;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      color: #71717a;
+      opacity: 0;
+      transform: translateY(4px);
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .status-toast.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Minimal pause/play control for persistent background motion (WCAG 2.2.2) */
+    .motion-toggle {
+      position: fixed;
+      bottom: 1.25rem;
+      right: 1.25rem;
+      z-index: 15;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 9999px;
+      padding: 0.35rem 0.65rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #a1a1aa;
+      cursor: pointer;
+      opacity: 0.45;
+      transition: opacity 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+    }
+
+    .motion-toggle:hover,
+    .motion-toggle:focus-visible {
+      opacity: 1;
+      color: var(--fg);
+      border-color: rgba(0, 0, 0, 0.15);
+      outline: none;
+    }
+
+    /* Reduced motion accessibility compliance */
+    @media (prefers-reduced-motion: reduce) {
+      .reveal-layer {
+        transition: none !important;
+      }
+      .cursor-halo {
+        display: none !important;
+      }
+      .char,
+      h1,
+      .status-toast {
+        transition: none !important;
+        transform: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="stage">
+    <canvas id="matrix-canvas" aria-hidden="true"></canvas>
+    <div class="ambient-vignette" aria-hidden="true"></div>
+    <div class="reveal-layer" aria-hidden="true"></div>
+    <div class="cursor-halo" id="halo" aria-hidden="true"></div>
+
+    <main>
+      <button type="button" class="domain-trigger" id="domain-btn" aria-label="jiwoo lee">
+        <h1 id="domain-heading">jiwoo lee</h1>
+        <span class="specular-line" aria-hidden="true"></span>
+        <span class="status-toast" id="status-toast" role="status" aria-live="polite"></span>
+      </button>
+    </main>
+
+    <button type="button" class="motion-toggle" id="motion-toggle">Pause</button>
+  </div>
+
+  <script>
+    (() => {
+      const stage = document.getElementById('stage');
+      const canvas = document.getElementById('matrix-canvas');
+      const ctx = canvas.getContext('2d');
+      const domainBtn = document.getElementById('domain-btn');
+      const heading = document.getElementById('domain-heading');
+      const toast = document.getElementById('status-toast');
+      const motionToggle = document.getElementById('motion-toggle');
+      const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+      let isPaused = motionQuery.matches;
+      function syncToggleLabel() {
+        motionToggle.textContent = isPaused ? 'Play' : 'Pause';
+      }
+      syncToggleLabel();
+
+      motionToggle.addEventListener('click', () => {
+        isPaused = !isPaused;
+        syncToggleLabel();
+      });
+
+      motionQuery.addEventListener('change', (e) => {
+        isPaused = e.matches;
+        syncToggleLabel();
+      });
+
+      // Split "jiwoo lee" into individual character spans
+      const text = 'jiwoo lee';
+      heading.textContent = '';
+
+      const chars = Array.from(text).map((ch) => {
+        const span = document.createElement('span');
+        span.className = 'char';
+        span.textContent = ch;
+        heading.appendChild(span);
+        return { el: span, centerX: 0, centerY: 0 };
+      });
+
+      // Cryptic / weird glyph alphabet (Katakana, Hangul jamo, math/cipher symbols, hex)
+      const GLYPHS =
+        'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ' +
+        'ㅈㅣㅇㅜㄹㅣㅎㄱㄴㄷㅁㅂㅅㅊㅋㅌㅍ' +
+        '∆∇◊○◌◍◎⊕⊗⊘⊙⊚⊛⊜⊝⊢⊣⊤⊥⊦⊧⊨⊩░▒▓│┤┐└┴┬├─┼╔╗╚╝╬' +
+        '0123456789ABCDEF∑∏√∞∫≈≠≡≤≥';
+
+      function randomGlyph() {
+        return GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+      }
+
+      // Falling Matrix stream state
+      const COL_WIDTH = 24;
+      const ROW_HEIGHT = 18;
+      let streams = [];
+      let dpr = 1;
+
+      function createStream(colIndex, height, startFromTop = false) {
+        const trailLength = Math.floor(Math.random() * 11) + 7; // 7 to 17 glyphs
+        // Disappear point: streams dissolve somewhere between 25% and 92% down the screen
+        const vanishY = height * (0.25 + Math.random() * 0.67);
+        const startY = startFromTop
+          ? -Math.random() * height * 0.45
+          : Math.random() * vanishY - trailLength * ROW_HEIGHT;
+
+        const glyphs = Array.from({ length: trailLength }, () => randomGlyph());
+
+        return {
+          col: colIndex,
+          x: colIndex * COL_WIDTH + COL_WIDTH / 2,
+          y: startY,
+          speed: 0.45 + Math.random() * 0.85,
+          trailLength,
+          vanishY,
+          baseAlpha: 0.045 + Math.random() * 0.075,
+          glyphs,
+          tickOffset: Math.floor(Math.random() * 100)
+        };
+      }
+
+      // Track container and character geometry via ResizeObserver
+      let rect = stage.getBoundingClientRect();
+      let btnRect = domainBtn.getBoundingClientRect();
+
+      function measureGeometry() {
+        rect = stage.getBoundingClientRect();
+        btnRect = domainBtn.getBoundingClientRect();
+        for (const item of chars) {
+          const r = item.el.getBoundingClientRect();
+          item.centerX = r.left + r.width / 2;
+          item.centerY = r.top + r.height / 2;
+        }
+
+        // Resize canvas for crisp high-DPI text rendering
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const colCount = Math.ceil(rect.width / COL_WIDTH);
+        streams = [];
+        for (let c = 0; c < colCount; c++) {
+          // Sparse distribution (~55% of columns active) so the white space stays minimal
+          if (Math.random() < 0.55) {
+            streams.push(createStream(c, rect.height, false));
+          }
+        }
+      }
+
+      const resizeObserver = new ResizeObserver(() => {
+        measureGeometry();
+      });
+      resizeObserver.observe(stage);
+      measureGeometry();
+
+      // Pointer state
+      const pointer = {
+        x: rect.width / 2,
+        y: rect.height / 2,
+        smoothX: rect.width / 2,
+        smoothY: rect.height / 2,
+        active: false
+      };
+
+      stage.addEventListener('pointermove', (e) => {
+        pointer.x = e.clientX - rect.left;
+        pointer.y = e.clientY - rect.top;
+
+        if (!pointer.active) {
+          pointer.active = true;
+          stage.classList.add('is-active');
+        }
+
+        const pctX = (pointer.x / rect.width) * 100;
+        const pctY = (pointer.y / rect.height) * 100;
+        stage.style.setProperty('--mouse-x', `${pctX.toFixed(2)}%`);
+        stage.style.setProperty('--mouse-y', `${pctY.toFixed(2)}%`);
+
+        // Specular underline focus relative to button width
+        if (btnRect.width > 0) {
+          const relX = Math.max(0, Math.min(100, ((e.clientX - btnRect.left) / btnRect.width) * 100));
+          domainBtn.style.setProperty('--line-focus', `${relX.toFixed(1)}%`);
+        }
+      });
+
+      stage.addEventListener('pointerleave', () => {
+        pointer.active = false;
+        stage.classList.remove('is-active');
+      });
+
+      domainBtn.addEventListener('pointerenter', () => {
+        stage.classList.add('is-hovering-title');
+      });
+
+      domainBtn.addEventListener('pointerleave', () => {
+        stage.classList.remove('is-hovering-title');
+      });
+
+      // Show "design in progress" when clicked
+      let toastTimer = null;
+      domainBtn.addEventListener('click', () => {
+        toast.textContent = 'design in progress';
+        toast.classList.add('is-visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove('is-visible');
+        }, 2200);
+      });
+
+      let frameCount = 0;
+
+      function drawMatrix() {
+        ctx.clearRect(0, 0, rect.width, rect.height);
+        ctx.font = '300 12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const centerX = rect.width / 2;
+        const centerY = rect.height / 2;
+
+        for (let i = 0; i < streams.length; i++) {
+          const s = streams[i];
+
+          if (!isPaused) {
+            s.y += s.speed;
+
+            // Subtle glyph mutation as they fall
+            if ((frameCount + s.tickOffset) % 9 === 0) {
+              const mutateIdx = Math.floor(Math.random() * s.glyphs.length);
+              s.glyphs[mutateIdx] = randomGlyph();
+            }
+          }
+
+          // Calculate fade-out factor as stream approaches its vanishY point
+          const tailTopY = s.y - s.trailLength * ROW_HEIGHT;
+          if (tailTopY > s.vanishY) {
+            streams[i] = createStream(s.col, rect.height, true);
+            continue;
+          }
+
+          for (let j = 0; j < s.trailLength; j++) {
+            const glyphY = s.y - j * ROW_HEIGHT;
+            if (glyphY < -ROW_HEIGHT || glyphY > s.vanishY + ROW_HEIGHT * 2) continue;
+
+            // Trail ratio: j=0 is the leading head, j=trailLength-1 is the fading tail
+            const trailFade = 1 - j / s.trailLength;
+
+            // Dissolve smoothly as each glyph nears the stream's vanishY height
+            const vanishStart = s.vanishY - ROW_HEIGHT * 5;
+            let vanishFade = 1;
+            if (glyphY > vanishStart) {
+              vanishFade = Math.max(0, 1 - (glyphY - vanishStart) / (ROW_HEIGHT * 6));
+            }
+
+            // Softly clear around the center "jiwoo lee" title so typography stays crisp
+            const distFromCenter = Math.hypot((s.x - centerX) * 0.75, (glyphY - centerY) * 1.35);
+            const centerClearance = Math.min(1, Math.max(0.08, (distFromCenter - 70) / 110));
+
+            // Cursor proximity interaction: subtly sharpen and scramble nearby glyphs
+            let cursorBoost = 0;
+            let offsetX = 0;
+            if (pointer.active) {
+              const dx = s.x - pointer.smoothX;
+              const dy = glyphY - pointer.smoothY;
+              const cursorDist = Math.hypot(dx, dy);
+              if (cursorDist < 130) {
+                const prox = 1 - cursorDist / 130;
+                cursorBoost = prox * 0.18;
+                offsetX = (dx / (cursorDist || 1)) * prox * 4;
+                if (!isPaused && Math.random() < prox * 0.08) {
+                  s.glyphs[j] = randomGlyph();
+                }
+              }
+            }
+
+            const isHead = j === 0;
+            const rawAlpha = (s.baseAlpha * (isHead ? 1.65 : 1) + cursorBoost) * trailFade * vanishFade * centerClearance;
+            if (rawAlpha <= 0.004) continue;
+
+            ctx.fillStyle = `rgba(9, 9, 11, ${Math.min(0.42, rawAlpha).toFixed(3)})`;
+            ctx.fillText(s.glyphs[j], s.x + offsetX, glyphY);
+          }
+        }
+      }
+
+      // Smooth animation loop for matrix rain, magnetic typography & trailing glow
+      function tick() {
+        frameCount++;
+        const ease = 0.11;
+        pointer.smoothX += (pointer.x - pointer.smoothX) * ease;
+        pointer.smoothY += (pointer.y - pointer.smoothY) * ease;
+
+        const smoothPctX = (pointer.smoothX / rect.width) * 100;
+        const smoothPctY = (pointer.smoothY / rect.height) * 100;
+        stage.style.setProperty('--smooth-x', `${smoothPctX.toFixed(2)}%`);
+        stage.style.setProperty('--smooth-y', `${smoothPctY.toFixed(2)}%`);
+        stage.style.setProperty('--halo-x', `${pointer.smoothX.toFixed(1)}px`);
+        stage.style.setProperty('--halo-y', `${pointer.smoothY.toFixed(1)}px`);
+
+        drawMatrix();
+
+        if (!isPaused) {
+          // Subtle whole-word magnetic drift toward cursor
+          const normX = (pointer.smoothX - rect.width / 2) / (rect.width / 2 || 1);
+          const normY = (pointer.smoothY - rect.height / 2) / (rect.height / 2 || 1);
+          const driftX = normX * 4.5;
+          const driftY = normY * 4.5;
+          heading.style.transform = `translate3d(${driftX.toFixed(2)}px, ${driftY.toFixed(2)}px, 0)`;
+
+          // Per-character gentle vertical lift on cursor proximity
+          const radius = 135;
+          for (const item of chars) {
+            const dx = pointer.smoothX - item.centerX;
+            const dy = pointer.smoothY - item.centerY;
+            const dist = Math.hypot(dx, dy);
+
+            if (pointer.active && dist < radius) {
+              const factor = Math.pow(1 - dist / radius, 1.5);
+              const lift = -factor * 3.5;
+              item.el.style.transform = `translate3d(0, ${lift.toFixed(2)}px, 0)`;
+            } else {
+              item.el.style.transform = '';
+            }
+          }
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
